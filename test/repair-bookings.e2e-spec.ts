@@ -7,7 +7,9 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import type { Server } from 'node:http';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { WATER_DAMAGE_POLICY_VERSION } from '../src/modules/repair-bookings/water-damage-policy';
+import { waterDamageConsentMigration } from '../src/database/migrations/030-water-damage-consent';
 import { Connection, Model, Types } from 'mongoose';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -39,6 +41,13 @@ interface Entry {
   active: boolean;
 }
 interface Booking {
+  policyConsent?: {
+    version: string;
+    language: string;
+    acceptedAt: string;
+    recordedBy: string;
+    recordedByAdminId?: string;
+  };
   reference: string;
   version: number;
   status: string;
@@ -79,6 +88,7 @@ describe('Repair catalog and private bookings (e2e)', () => {
     phone: '+919876543210',
     deviceDescription: 'Unlisted phone',
     issue: 'The display flickers after a fall.',
+    policyConsent: { accepted: true, version: WATER_DAMAGE_POLICY_VERSION, language: 'en' },
     requestedVisitAt: future(),
     ...extra,
   });
@@ -228,6 +238,119 @@ describe('Repair catalog and private bookings (e2e)', () => {
     expect(
       await audit.countDocuments({ resourceId: saved.id, action: 'REPAIR_BOOKING_CREATED' }),
     ).toBe(1);
+  });
+
+  it('requires explicit current policy consent and rejects forged consent metadata', async () => {
+    for (const policyConsent of [
+      undefined,
+      { accepted: false, version: WATER_DAMAGE_POLICY_VERSION, language: 'en' as const },
+      { accepted: true, version: 'old-policy', language: 'en' as const },
+    ]) {
+      await create(input({ policyConsent })).expect(400);
+    }
+    const body = input();
+    for (const consent of [
+      null,
+      { ...body.policyConsent, accepted: 'true' },
+      { ...body.policyConsent, language: 'xx' },
+      { ...body.policyConsent, acceptedAt: '2000-01-01T00:00:00Z' },
+      { ...body.policyConsent, recordedBy: 'STAFF' },
+    ]) {
+      await guest
+        .post('/api/v1/repair/bookings')
+        .set('x-csrf-token', guestCsrf)
+        .send({ ...body, policyConsent: consent })
+        .expect(400);
+    }
+    await admin
+      .post('/api/v1/admin/repair/bookings')
+      .set('x-csrf-token', adminCsrf)
+      .send(input({ policyConsent: undefined }))
+      .expect(400);
+    expect(await bookings.countDocuments({ operationKey: `online:${body.idempotencyKey}` })).toBe(
+      0,
+    );
+  });
+
+  it('stores language, server time and consent actor, and preserves consent on retries and booking updates', async () => {
+    const body = input({
+      policyConsent: { accepted: true, version: WATER_DAMAGE_POLICY_VERSION, language: 'mr' },
+    });
+    const before = Date.now();
+    const booking = bookingFrom(await create(body).expect(201));
+    expect(booking.policyConsent).toMatchObject({
+      version: WATER_DAMAGE_POLICY_VERSION,
+      language: 'mr',
+      recordedBy: 'CUSTOMER',
+    });
+    expect(new Date(booking.policyConsent!.acceptedAt).getTime()).toBeGreaterThanOrEqual(before);
+    expect(new Date(booking.policyConsent!.acceptedAt).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(booking.policyConsent!.recordedByAdminId).toBeUndefined();
+    expect(bookingFrom(await create(body).expect(201)).policyConsent).toEqual(
+      booking.policyConsent,
+    );
+    await create({ ...body, policyConsent: { ...body.policyConsent!, language: 'en' } }).expect(
+      409,
+    );
+    const updated = bookingFrom(
+      await guest
+        .patch(`/api/v1/repair/bookings/${booking.reference}`)
+        .set('x-repair-token', body.manageToken)
+        .set('x-csrf-token', guestCsrf)
+        .send({ expectedVersion: 0, action: 'CANCEL', reason: 'Customer changed plans' })
+        .expect(200),
+    );
+    expect(updated.policyConsent).toEqual(booking.policyConsent);
+    const staffBody = input();
+    const staffBooking = bookingFrom(
+      await admin
+        .post('/api/v1/admin/repair/bookings')
+        .set('x-csrf-token', adminCsrf)
+        .send(staffBody)
+        .expect(201),
+    );
+    expect(staffBooking.policyConsent).toMatchObject({
+      recordedBy: 'STAFF',
+      recordedByAdminId: adminId.toHexString(),
+    });
+    const publicView = bookingFrom(
+      await guest
+        .get(`/api/v1/repair/bookings/${staffBooking.reference}`)
+        .set('x-repair-token', staffBody.manageToken)
+        .expect(200),
+    );
+    expect(publicView.policyConsent!.recordedByAdminId).toBeUndefined();
+  });
+
+  it('allows exact retries of legacy bookings without inventing consent, but blocks new legacy submissions', async () => {
+    const body = input({ requestedVisitAt: undefined });
+    const saved = bookingFrom(await create(body).expect(201));
+    const legacyHash = createHash('sha256')
+      .update(
+        JSON.stringify([
+          null,
+          null,
+          body.customerName,
+          body.phone,
+          body.email ?? null,
+          body.brandId ?? null,
+          body.modelId ?? null,
+          body.serviceId ?? null,
+          body.deviceDescription ?? null,
+          body.issue,
+          body.requestedVisitAt ?? null,
+          body.manageToken,
+        ]),
+      )
+      .digest('hex');
+    await bookings.collection.updateOne(
+      { reference: saved.reference },
+      { $unset: { policyConsent: '' }, $set: { requestHash: legacyHash } },
+    );
+    const replayed = bookingFrom(await create({ ...body, policyConsent: undefined }).expect(201));
+    expect(replayed.reference).toBe(saved.reference);
+    expect(replayed.policyConsent).toBeUndefined();
+    await create(input({ policyConsent: undefined })).expect(400);
   });
 
   it('collapses simultaneous retries and rejects a reused key with different content or credentials', async () => {
@@ -506,6 +629,7 @@ describe('Repair catalog and private bookings (e2e)', () => {
     await repairJobsMigration.up({ connection, database: connection.db });
     await repairInventoryMigration.up({ connection, database: connection.db });
     await repairBillingMigration.up({ connection, database: connection.db });
+    await waterDamageConsentMigration.up({ connection, database: connection.db });
     expect(await bookings.countDocuments()).toBe(count);
     expect((await bookings.collection.indexes()).map((index) => index.name)).toContain(
       'uq_repair_booking_operation',

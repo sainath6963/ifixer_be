@@ -78,6 +78,26 @@ const BookingEventSchema = SchemaFactory.createForClass(BookingEvent);
 
 @Schema({ ...rootSchemaOptions, collection: 'repair_bookings' })
 export class RepairBooking {
+  @Prop({
+    type: new MongoSchema(
+      {
+        version: { type: String, required: true, maxlength: 40 },
+        language: { type: String, required: true, enum: ['en', 'mr'] },
+        acceptedAt: { type: Date, required: true },
+        recordedBy: { type: String, required: true, enum: ['CUSTOMER', 'STAFF'] },
+        recordedByAdminId: { type: MongoSchema.Types.ObjectId, ref: 'AdminUser' },
+      },
+      { _id: false, strict: 'throw', versionKey: false },
+    ),
+    immutable: true,
+  })
+  policyConsent?: {
+    version: string;
+    language: 'en' | 'mr';
+    acceptedAt: Date;
+    recordedBy: 'CUSTOMER' | 'STAFF';
+    recordedByAdminId?: Types.ObjectId;
+  };
   @Prop({ match: /^JOB-[A-F0-9]{16}$/ }) jobNumber?: string;
   @Prop({ required: true, match: /^IFX-[A-F0-9]{16}$/ }) reference!: string;
   @Prop({ required: true, maxlength: 100 }) operationKey!: string;

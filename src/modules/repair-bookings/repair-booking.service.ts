@@ -1,4 +1,5 @@
 import type { RepairBookingView, RepairBookingPage } from './repair-booking.types';
+import { WATER_DAMAGE_POLICY_VERSION } from './water-damage-policy';
 import {
   BadRequestException,
   ConflictException,
@@ -74,6 +75,13 @@ export class RepairBookingService {
         input.issue,
         input.requestedVisitAt ?? null,
         input.manageToken,
+        ...(input.policyConsent === undefined
+          ? []
+          : [
+              input.policyConsent.accepted,
+              input.policyConsent.version,
+              input.policyConsent.language,
+            ]),
       ]),
     );
     const replay = async (): Promise<RepairBookingView | null> => {
@@ -89,6 +97,23 @@ export class RepairBookingService {
     };
     const existing = await replay();
     if (existing) return existing;
+    if (
+      input.policyConsent?.accepted !== true ||
+      input.policyConsent.version !== WATER_DAMAGE_POLICY_VERSION
+    ) {
+      throw new BadRequestException({
+        code: 'WATER_DAMAGE_CONSENT_REQUIRED',
+        message:
+          'Read and accept the current water damage policy before submitting. Refresh this page if the policy version has changed.',
+      });
+    }
+    const policyConsent: NonNullable<RepairBooking['policyConsent']> = {
+      version: WATER_DAMAGE_POLICY_VERSION,
+      language: input.policyConsent.language,
+      acceptedAt: new Date(),
+      recordedBy: actor.adminId ? 'STAFF' : 'CUSTOMER',
+      ...(actor.adminId ? { recordedByAdminId: new Types.ObjectId(actor.adminId) } : {}),
+    };
     const requestedVisitAt = validateVisit(input.requestedVisitAt);
     try {
       const document = await this.connection.transaction(async (session) => {
@@ -107,6 +132,7 @@ export class RepairBookingService {
               phone: input.phone,
               email: input.email,
               issue: input.issue,
+              policyConsent,
               requestedVisitAt,
               status: RepairBookingStatus.Requested,
               history: [
@@ -260,6 +286,19 @@ export class RepairBookingService {
       deviceLabel: doc.deviceLabel,
       serviceLabel: doc.serviceLabel,
       issue: doc.issue,
+      ...(doc.policyConsent
+        ? {
+            policyConsent: {
+              version: doc.policyConsent.version,
+              language: doc.policyConsent.language,
+              acceptedAt: doc.policyConsent.acceptedAt,
+              recordedBy: doc.policyConsent.recordedBy,
+              ...(admin && doc.policyConsent.recordedByAdminId
+                ? { recordedByAdminId: doc.policyConsent.recordedByAdminId.toHexString() }
+                : {}),
+            },
+          }
+        : {}),
       pricingMode: doc.pricingMode,
       indicativePriceInPaise: doc.indicativePriceInPaise,
       requestedVisitAt: doc.requestedVisitAt,
@@ -310,6 +349,14 @@ export class RepairBookingService {
         reference: doc.reference,
         status: doc.status,
         version: doc.get('version') as number,
+        ...(action === 'REPAIR_BOOKING_CREATED' && doc.policyConsent
+          ? {
+              policyVersion: doc.policyConsent.version,
+              policyLanguage: doc.policyConsent.language,
+              policyAcceptedAt: doc.policyConsent.acceptedAt.toISOString(),
+              policyRecordedBy: doc.policyConsent.recordedBy,
+            }
+          : {}),
       },
     };
     if (actor.adminId) await this.audit.record(event, session);

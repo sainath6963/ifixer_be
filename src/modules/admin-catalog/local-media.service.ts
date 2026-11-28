@@ -21,6 +21,7 @@ import {
   MediaAssetDocument,
   Product,
 } from '../../database/schemas/catalog.schema';
+import { RepairShowcaseService } from '../../database/schemas/repair-showcase.schema';
 import { MediaStatus, StorageProvider } from '../../domain/enums';
 import { AuthAuditService } from '../admin-auth/auth-audit.service';
 import type { AuthenticatedAdmin, AuthRequestContext } from '../admin-auth/auth.types';
@@ -55,6 +56,8 @@ export class LocalMediaService implements OnModuleInit {
     @InjectModel(MediaAsset.name) private readonly mediaAssets: Model<MediaAsset>,
     @InjectModel(Product.name) private readonly products: Model<Product>,
     @InjectModel(Category.name) private readonly categories: Model<Category>,
+    @InjectModel(RepairShowcaseService.name)
+    private readonly repairShowcase: Model<RepairShowcaseService>,
     private readonly audit: AuthAuditService,
     config: ConfigService,
   ) {
@@ -282,10 +285,14 @@ export class LocalMediaService implements OnModuleInit {
         const categoryReference = await this.categories
           .exists({ imageMediaId: objectId })
           .session(session);
-        if (productReference || categoryReference) {
+        const showcaseReference = await this.repairShowcase
+          .exists({ imageMediaId: objectId })
+          .session(session);
+        if (productReference || categoryReference || showcaseReference) {
           throw new ConflictException({
             code: 'MEDIA_IN_USE',
-            message: 'Detach this image from products and categories before deleting it',
+            message:
+              'Detach this image from products, categories and repair services before deleting it',
           });
         }
         const updated = await this.mediaAssets

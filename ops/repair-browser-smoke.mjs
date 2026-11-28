@@ -124,6 +124,7 @@ try {
     .fill('The screen flickers after a fall. Acceptance test only.');
   await page.getByLabel('Your name', { exact: true }).fill(prefix);
   await page.getByLabel('Phone with country code').fill('+919876543210');
+  await page.locator('.repair-policy-consent__check input').check();
   await page.getByRole('button', { name: 'Request a repair', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your next step is on its way.' })).toBeVisible();
   const accessCode = await page.getByLabel('Private access code').inputValue();

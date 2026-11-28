@@ -12,6 +12,7 @@ export interface AuthAuditEvent {
   resourceType:
     | 'ADMIN_AUTH'
     | 'INSTAGRAM_REEL'
+    | 'REPAIR_SHOWCASE'
     | 'REPAIR_CATALOG'
     | 'REPAIR_BOOKING'
     | 'REPAIR_JOB'

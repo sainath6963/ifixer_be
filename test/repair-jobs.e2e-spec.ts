@@ -235,6 +235,7 @@ describe('Repair jobs, permissions and private intake (e2e)', () => {
         customerName: prefix,
         phone: '+919876543210',
         deviceDescription: 'Booked phone',
+        policyConsent: { accepted: true, version: '2026-10-06.1', language: 'en' },
         issue: 'Phone screen is cracked and flickering.',
       })
       .expect(201);

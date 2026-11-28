@@ -1,5 +1,7 @@
 import { instagramReelsMigration } from './027-instagram-reels';
 import { websiteInsightsMigration } from './028-website-insights';
+import { repairShowcaseMigration } from './029-repair-showcase';
+import { waterDamageConsentMigration } from './030-water-damage-consent';
 import { repairBillingMigration } from './026-repair-billing';
 import { repairInventoryMigration } from './025-repair-inventory';
 import { repairJobsMigration } from './024-repair-jobs';
@@ -57,4 +59,6 @@ export const databaseMigrations: DatabaseMigration[] = [
   repairBillingMigration,
   instagramReelsMigration,
   websiteInsightsMigration,
+  repairShowcaseMigration,
+  waterDamageConsentMigration,
 ];

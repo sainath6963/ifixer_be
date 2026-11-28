@@ -1,4 +1,8 @@
 import { InstagramReel, InstagramReelSchema } from './schemas/instagram-reel.schema';
+import {
+  RepairShowcaseService,
+  RepairShowcaseServiceSchema,
+} from './schemas/repair-showcase.schema';
 import { WebsiteEvent, WebsiteEventSchema } from './schemas/website-event.schema';
 import {
   RepairBillingSettings,
@@ -126,6 +130,7 @@ import {
 export const coreModelDefinitions = [
   { name: WebsiteEvent.name, schema: WebsiteEventSchema },
   { name: InstagramReel.name, schema: InstagramReelSchema },
+  { name: RepairShowcaseService.name, schema: RepairShowcaseServiceSchema },
   { name: RepairBillingSettings.name, schema: RepairBillingSettingsSchema },
   { name: RepairInvoice.name, schema: RepairInvoiceSchema },
   { name: RepairMoneyEntry.name, schema: RepairMoneyEntrySchema },

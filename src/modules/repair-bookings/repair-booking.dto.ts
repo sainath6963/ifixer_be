@@ -1,11 +1,13 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsDateString,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsIn,
   IsInt,
   IsMongoId,
+  IsObject,
   IsString,
   IsUUID,
   Matches,
@@ -14,13 +16,26 @@ import {
   Min,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { RepairBookingStatus } from '../../database/schemas/repair.schema';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 const supplied = (_object: unknown, value: unknown): boolean => value !== undefined;
+export class WaterDamageConsentDto {
+  @IsBoolean() accepted!: boolean;
+  @IsString() @MinLength(1) @MaxLength(40) version!: string;
+  @IsIn(['en', 'mr']) language!: 'en' | 'mr';
+}
 export class CreateRepairBookingDto {
+  // Optional at the DTO boundary so an already-saved, pre-policy request can be replayed.
+  // The service requires explicit current-version consent for every new booking.
+  @ValidateIf(supplied)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => WaterDamageConsentDto)
+  policyConsent?: WaterDamageConsentDto;
   @IsUUID('4') idempotencyKey!: string;
   @IsString() @Matches(/^[a-f0-9]{64}$/) manageToken!: string;
   @Transform(trim) @IsString() @MinLength(2) @MaxLength(120) customerName!: string;

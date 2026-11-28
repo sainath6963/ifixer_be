@@ -1,4 +1,5 @@
 import { InstagramReelsModule } from './modules/instagram-reels/instagram-reels.module';
+import { RepairShowcaseModule } from './modules/repair-showcase/repair-showcase.module';
 import { RepairJobModule } from './modules/repair-jobs/repair-job.module';
 import { Module } from '@nestjs/common';
 import { RepairCatalogModule } from './modules/repair-catalog/repair-catalog.module';
@@ -130,6 +131,7 @@ import { WebsiteInsightsModule } from './modules/website-insights/website-insigh
     SystemModule,
     WishlistModule,
     InstagramReelsModule,
+    RepairShowcaseModule,
     RepairCatalogModule,
     RepairBookingModule,
     RepairJobModule,

@@ -1,5 +1,12 @@
 import type { RepairBookingStatus, RepairPricingMode } from '../../database/schemas/repair.schema';
 export interface RepairBookingView {
+  policyConsent?: {
+    version: string;
+    language: 'en' | 'mr';
+    acceptedAt: Date;
+    recordedBy: 'CUSTOMER' | 'STAFF';
+    recordedByAdminId?: string;
+  };
   jobNumber?: string;
   reference: string;
   customerName: string;
